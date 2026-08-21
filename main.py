@@ -1,16 +1,17 @@
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 import websockets
 import os, asyncio, httpx
+from typing import Annotated
 
 app = FastAPI()
 BASE_URL = os.environ.get('RUNPOD_BASE_URL')
 KEY = os.environ.get("RUNPOD_KEY")
 client = httpx.AsyncClient(timeout=None)
 
-@app.api_route("/{path:path}", methods=['GET', 'POST', 'DELETE'])
-async def relay(path:str, request: Request):
+@app.api_route("/api/{path:path}", methods=['GET', 'POST', 'DELETE'], include_in_schema=False)
+async def relay(path:str, request: Request, user_id: Annotated[int | None, Query(ge=0) ]= None):
     headers = {}
 
     if ct:=request.headers.get("content-type"):
@@ -18,6 +19,7 @@ async def relay(path:str, request: Request):
 
     if KEY:
         headers['authorization'] = f"Bearer {KEY}"
+
 
     rqst = client.build_request(
         request.method,
@@ -29,12 +31,12 @@ async def relay(path:str, request: Request):
     rqs = await client.send(rqst, stream=True)
 
     return StreamingResponse(
-        r.aiter_bytes(),
+        rqs.aiter_bytes(),
         status_code=rqs.status_code,
         media_type=rqs.headers.get("content-type"),
         background=BackgroundTask(rqs.aclose))
 
-@app.websocket("/{path:path}")
+@app.websocket("/ws/{path:path}")
 async def relay(path: str, websocket: WebSocket):
 
     await websocket.accept()
